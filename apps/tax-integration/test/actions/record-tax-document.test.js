@@ -20,7 +20,6 @@ const { main } = await import(
 function salesEvent(type, id) {
   return {
     data: { value: { entity_id: id } },
-    ENABLE_TAX_REPORTING_DEMO: "true",
     ENABLE_TELEMETRY: true,
     type: `com.adobe.commerce.checkout_tax_integration.observer.sales_order_${type}_save_after`,
   };
@@ -128,20 +127,6 @@ describe("record-tax-document", () => {
       })),
     });
     state.init.mockResolvedValue(store);
-  });
-
-  test("is disabled by default without reading Commerce or initializing storage", async () => {
-    const { ENABLE_TAX_REPORTING_DEMO: _, ...params } = salesEvent(
-      "invoice",
-      11,
-    );
-
-    expect(await main(params)).toMatchObject({
-      body: { status: "disabled" },
-      statusCode: 200,
-    });
-    expect(getCommerceClient).not.toHaveBeenCalled();
-    expect(state.init).not.toHaveBeenCalled();
   });
 
   test("records the saved invoice and links its lines to the order", async () => {

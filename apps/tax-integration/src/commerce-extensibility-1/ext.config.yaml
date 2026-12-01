@@ -72,7 +72,6 @@ runtimeManifest:
           web: "no"
           runtime: nodejs:24
           inputs:
-            ENABLE_TAX_REPORTING_DEMO: $ENABLE_TAX_REPORTING_DEMO
             LOG_LEVEL: $LOG_LEVEL
             ENABLE_TELEMETRY: true
             AIO_COMMERCE_AUTH_IMS_CLIENT_ID: $AIO_COMMERCE_AUTH_IMS_CLIENT_ID

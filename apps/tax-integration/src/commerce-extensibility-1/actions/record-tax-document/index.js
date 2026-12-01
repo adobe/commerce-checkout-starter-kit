@@ -256,9 +256,6 @@ async function recordTaxDocument(params, client) {
  * @returns {object} an SDK success or error response
  */
 async function recordTaxDocumentAction(params) {
-  if (String(params.ENABLE_TAX_REPORTING_DEMO) !== "true") {
-    return ok({ body: { status: "disabled" } });
-  }
   const { logger } = getInstrumentationHelpers();
   const event = { id: params.id, type: params.type };
 
