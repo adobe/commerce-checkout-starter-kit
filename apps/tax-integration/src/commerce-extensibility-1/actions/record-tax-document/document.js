@@ -67,15 +67,17 @@ export function buildTaxDocument({ type, salesDocument, order, invoice }) {
         productType: required(orderItem.product_type, "product type"),
         quantity: amount(item.qty, "line quantity"),
         rowTotal: amount(item.row_total, "line total"),
+        // Commerce leaves these empty on untaxed and zero-price lines.
         rowTotalIncludingTax: amount(
-          item.row_total_incl_tax,
+          item.row_total_incl_tax ?? 0,
           "line total including tax",
         ),
         sku: required(item.sku, "SKU"),
-        taxAmount: amount(item.tax_amount, "line tax"),
+        taxAmount: amount(item.tax_amount ?? 0, "line tax"),
       };
     });
-  if (!lines.length) {
+  // A credit memo that refunds only shipping or an adjustment has no items.
+  if (!lines.length && type === "invoice") {
     throw nonRetryableError("Missing document items");
   }
   lines.sort((first, second) =>

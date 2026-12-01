@@ -82,6 +82,60 @@ describe("tax document reporting", () => {
     expect(document.lines[0].productType).toBe("virtual");
   });
 
+  test("records untaxed and zero-price lines that Commerce leaves without tax fields", async () => {
+    demo.resources
+      .get("orders/100")
+      .items.push(
+        { item_id: 502, product_type: "simple", sku: "DEMO-HAT" },
+        { item_id: 503, product_type: "simple", sku: "DEMO-SAMPLE" },
+      );
+    demo.resources.get("invoices/11").items.push(
+      {
+        order_item_id: 502,
+        qty: 1,
+        row_total: 50,
+        row_total_incl_tax: 50,
+        sku: "DEMO-HAT",
+      },
+      { order_item_id: 503, qty: 1, row_total: 0, sku: "DEMO-SAMPLE" },
+    );
+
+    const result = await recordTaxDocument(
+      salesEvent("invoice", 11),
+      dependencies,
+    );
+
+    expect(result.status).toBe("recorded");
+    const [{ document }] = [...demo.records.values()].map(JSON.parse);
+    expect(document.lines.slice(1)).toMatchObject([
+      { number: "502", rowTotalIncludingTax: 50, taxAmount: 0 },
+      { number: "503", rowTotal: 0, rowTotalIncludingTax: 0, taxAmount: 0 },
+    ]);
+  });
+
+  test("records a credit memo that refunds only shipping", async () => {
+    Object.assign(demo.resources.get("creditmemo/21"), {
+      items: [],
+      shipping_amount: 5,
+      shipping_tax_amount: 0.41,
+      tax_amount: 0.41,
+    });
+
+    const result = await recordTaxDocument(
+      salesEvent("creditmemo", 21),
+      dependencies,
+    );
+
+    expect(result.status).toBe("recorded");
+    const [{ document }] = [...demo.records.values()].map(JSON.parse);
+    expect(document).toMatchObject({
+      lines: [],
+      shippingAmount: 5,
+      taxAmount: 0.41,
+      type: "creditmemo",
+    });
+  });
+
   test("separates partial invoices and links a refund to its invoice", async () => {
     const first = await recordTaxDocument(
       salesEvent("invoice", 11),
@@ -301,9 +355,9 @@ describe("tax document reporting", () => {
       },
     ],
     [
-      "missing line tax",
+      "invalid line tax",
       (invoice) => {
-        invoice.items[0].tax_amount = null;
+        invoice.items[0].tax_amount = "invalid";
       },
     ],
     [
