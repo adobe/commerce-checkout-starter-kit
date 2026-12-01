@@ -167,7 +167,8 @@ function buildTaxDocument({ type, salesDocument, order, invoice }) {
  * Demo provider that saves the document in App Builder State instead of
  * sending it to a tax provider. Replace it with a call to your provider's API
  * that passes `context.signal` to the HTTP client and returns
- * `{ id, totalTax, duplicate }`.
+ * `{ id, totalTax, duplicate }`. Return `totalTax` as a positive amount for
+ * credit memos too, because it is compared with the tax that Commerce saved.
  *
  * @param {object} document the tax document
  * @param {object} _context the order, the invoice or credit memo, its invoice and an abort signal
