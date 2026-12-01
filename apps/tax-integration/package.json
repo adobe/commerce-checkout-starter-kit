@@ -11,7 +11,6 @@
   "scripts": {
     "code:check": "npx biome check .",
     "code:fix": "npx biome check --write .",
-    "demo:tax-reporting": "node scripts/demo-tax-reporting.js",
     "postinstall": "npx aio-commerce-lib-app hooks postinstall",
     "test": "vitest run --coverage",
     "types": "tsc --noEmit -p src/commerce-backend-ui-2/web-src/tsconfig.json"

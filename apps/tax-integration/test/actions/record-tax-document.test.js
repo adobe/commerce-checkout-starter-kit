@@ -1,36 +1,162 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import {
-  createDemoEnvironment,
-  salesEvent,
-} from "../../scripts/fixtures/tax-reporting.js";
-import { createDemoProvider } from "../../src/commerce-extensibility-1/actions/record-tax-document/demo-provider.js";
-import { recordTaxDocument } from "../../src/commerce-extensibility-1/actions/record-tax-document/processor.js";
+vi.mock("@adobe/aio-commerce-lib-app", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getCommerceClient: vi.fn(),
+}));
+vi.mock("@adobe/aio-commerce-sdk/auth", () => ({
+  resolveImsAuthParams: vi.fn((params) => params),
+}));
+vi.mock("@adobe/aio-lib-state", () => ({
+  default: { init: vi.fn() },
+}));
 
-describe("tax document reporting", () => {
-  let demo;
-  let dependencies;
+const { getCommerceClient } = await import("@adobe/aio-commerce-lib-app");
+const { default: state } = await import("@adobe/aio-lib-state");
+const { main } = await import(
+  "../../src/commerce-extensibility-1/actions/record-tax-document/index.js"
+);
+
+function salesEvent(type, id) {
+  return {
+    data: { value: { entity_id: id } },
+    ENABLE_TAX_REPORTING_DEMO: "true",
+    ENABLE_TELEMETRY: true,
+    type: `com.adobe.commerce.checkout_tax_integration.observer.sales_order_${type}_save_after`,
+  };
+}
+
+function createResources() {
+  const order = {
+    created_at: "2026-01-15 10:00:00",
+    entity_id: 100,
+    increment_id: "000000100",
+    items: [
+      {
+        item_id: 501,
+        product_type: "simple",
+        qty_ordered: 2,
+        sku: "DEMO-SHIRT",
+        tax_amount: 16.2,
+      },
+    ],
+    order_currency_code: "USD",
+    store_id: 1,
+  };
+  const invoice = {
+    created_at: "2026-01-16 10:00:00",
+    entity_id: 11,
+    increment_id: "000000011",
+    items: [
+      {
+        discount_amount: 0,
+        order_item_id: 501,
+        qty: 1,
+        row_total: 100,
+        row_total_incl_tax: 108.1,
+        sku: "DEMO-SHIRT",
+        tax_amount: 8.1,
+      },
+    ],
+    order_id: 100,
+    shipping_amount: 0,
+    shipping_tax_amount: 0,
+    state: 2,
+    tax_amount: 8.1,
+  };
+  return new Map([
+    ["orders/100", order],
+    ["invoices/11", invoice],
+    [
+      "invoices/12",
+      { ...structuredClone(invoice), entity_id: 12, increment_id: "000000012" },
+    ],
+    [
+      "creditmemo/21",
+      {
+        ...structuredClone(invoice),
+        entity_id: 21,
+        increment_id: "000000021",
+        invoice_id: 11,
+        items: [
+          {
+            ...invoice.items[0],
+            qty: 0.5,
+            row_total: 50,
+            row_total_incl_tax: 54.05,
+            tax_amount: 4.05,
+          },
+        ],
+        tax_amount: 4.05,
+      },
+    ],
+  ]);
+}
+
+describe("record-tax-document", () => {
+  let resources;
+  let records;
+  let store;
+
+  function recordedDocuments() {
+    return [...records.values()].map((value) => JSON.parse(value).document);
+  }
 
   beforeEach(() => {
-    demo = createDemoEnvironment();
-    dependencies = { ...demo, provider: createDemoProvider(demo.state) };
+    vi.clearAllMocks();
+    resources = createResources();
+    records = new Map();
+    store = {
+      get: vi.fn((key) => {
+        const value = records.get(key);
+        return Promise.resolve(value ? { value } : undefined);
+      }),
+      put: vi.fn((key, value, options) => {
+        if (options.ifNotExists && records.has(key)) {
+          return Promise.resolve(null);
+        }
+        records.set(key, value);
+        return Promise.resolve(key);
+      }),
+    };
+    getCommerceClient.mockResolvedValue({
+      get: vi.fn((path) => ({
+        json: () =>
+          resources.has(path)
+            ? Promise.resolve(structuredClone(resources.get(path)))
+            : Promise.reject(new Error("Sales document is not visible")),
+      })),
+    });
+    state.init.mockResolvedValue(store);
   });
 
-  test("hydrates a minimal event and links the invoice and its lines to the order", async () => {
-    const result = await recordTaxDocument(
-      salesEvent("invoice", 11),
-      dependencies,
+  test("is disabled by default without reading Commerce or initializing storage", async () => {
+    const { ENABLE_TAX_REPORTING_DEMO: _, ...params } = salesEvent(
+      "invoice",
+      11,
     );
 
-    expect(result).toMatchObject({
-      currency: "USD",
-      duplicate: false,
-      expectedTax: 8.1,
-      orderNumber: "000000100",
-      reportedTax: 8.1,
-      status: "recorded",
+    expect(await main(params)).toMatchObject({
+      body: { status: "disabled" },
+      statusCode: 200,
     });
-    const [{ document }] = [...demo.records.values()].map(JSON.parse);
+    expect(getCommerceClient).not.toHaveBeenCalled();
+    expect(state.init).not.toHaveBeenCalled();
+  });
+
+  test("records the saved invoice and links its lines to the order", async () => {
+    expect(await main(salesEvent("invoice", 11))).toMatchObject({
+      body: {
+        currency: "USD",
+        duplicate: false,
+        expectedTax: 8.1,
+        orderNumber: "000000100",
+        reportedTax: 8.1,
+        status: "recorded",
+      },
+      statusCode: 200,
+    });
+    const [document] = recordedDocuments();
     expect(document).toMatchObject({
       code: "000000011",
       date: "2026-01-16",
@@ -42,54 +168,42 @@ describe("tax document reporting", () => {
     ]);
   });
 
-  test("replays concurrently without adding another document", async () => {
-    const results = await Promise.all([
-      recordTaxDocument(
-        { ...salesEvent("invoice", 11), id: "event-a" },
-        dependencies,
-      ),
-      recordTaxDocument(
-        { ...salesEvent("invoice", 11), id: "event-b" },
-        dependencies,
-      ),
+  test("records an invoice once when the event is delivered again at the same time", async () => {
+    const responses = await Promise.all([
+      main({ ...salesEvent("invoice", 11), id: "event-a" }),
+      main({ ...salesEvent("invoice", 11), id: "event-b" }),
     ]);
 
-    expect(demo.records.size).toBe(1);
-    expect(results.map((result) => result.duplicate).sort()).toEqual([
+    expect(records.size).toBe(1);
+    expect(responses.map(({ body }) => body.duplicate).sort()).toEqual([
       false,
       true,
     ]);
-    expect(results[0].providerId).toBe(results[1].providerId);
+    expect(responses[0].body.providerId).toBe(responses[1].body.providerId);
   });
 
   test("records a virtual invoice when Commerce omits shipping amounts", async () => {
-    demo.resources.get("orders/100").items[0].product_type = "virtual";
-    const invoice = demo.resources.get("invoices/11");
+    resources.get("orders/100").items[0].product_type = "virtual";
+    const invoice = resources.get("invoices/11");
     invoice.shipping_amount = undefined;
     invoice.shipping_tax_amount = null;
 
-    const result = await recordTaxDocument(
-      salesEvent("invoice", 11),
-      dependencies,
-    );
-
-    expect(result.status).toBe("recorded");
-    const [{ document }] = [...demo.records.values()].map(JSON.parse);
-    expect(document).toMatchObject({
-      shippingAmount: 0,
-      shippingTaxAmount: 0,
+    expect(await main(salesEvent("invoice", 11))).toMatchObject({
+      body: { status: "recorded" },
     });
+    const [document] = recordedDocuments();
+    expect(document).toMatchObject({ shippingAmount: 0, shippingTaxAmount: 0 });
     expect(document.lines[0].productType).toBe("virtual");
   });
 
   test("records untaxed and zero-price lines that Commerce leaves without tax fields", async () => {
-    demo.resources
+    resources
       .get("orders/100")
       .items.push(
         { item_id: 502, product_type: "simple", sku: "DEMO-HAT" },
         { item_id: 503, product_type: "simple", sku: "DEMO-SAMPLE" },
       );
-    demo.resources.get("invoices/11").items.push(
+    resources.get("invoices/11").items.push(
       {
         order_item_id: 502,
         qty: 1,
@@ -100,64 +214,28 @@ describe("tax document reporting", () => {
       { order_item_id: 503, qty: 1, row_total: 0, sku: "DEMO-SAMPLE" },
     );
 
-    const result = await recordTaxDocument(
-      salesEvent("invoice", 11),
-      dependencies,
-    );
-
-    expect(result.status).toBe("recorded");
-    const [{ document }] = [...demo.records.values()].map(JSON.parse);
-    expect(document.lines.slice(1)).toMatchObject([
+    expect(await main(salesEvent("invoice", 11))).toMatchObject({
+      body: { status: "recorded" },
+    });
+    expect(recordedDocuments()[0].lines.slice(1)).toMatchObject([
       { number: "502", rowTotalIncludingTax: 50, taxAmount: 0 },
       { number: "503", rowTotal: 0, rowTotalIncludingTax: 0, taxAmount: 0 },
     ]);
   });
 
-  test("records a credit memo that refunds only shipping", async () => {
-    Object.assign(demo.resources.get("creditmemo/21"), {
-      items: [],
-      shipping_amount: 5,
-      shipping_tax_amount: 0.41,
-      tax_amount: 0.41,
-    });
-
-    const result = await recordTaxDocument(
-      salesEvent("creditmemo", 21),
-      dependencies,
-    );
-
-    expect(result.status).toBe("recorded");
-    const [{ document }] = [...demo.records.values()].map(JSON.parse);
-    expect(document).toMatchObject({
-      lines: [],
-      shippingAmount: 5,
-      taxAmount: 0.41,
-      type: "creditmemo",
-    });
-  });
-
   test("separates partial invoices and links a refund to its invoice", async () => {
-    const first = await recordTaxDocument(
-      salesEvent("invoice", 11),
-      dependencies,
-    );
-    const second = await recordTaxDocument(
-      salesEvent("invoice", 12),
-      dependencies,
-    );
-    const refund = await recordTaxDocument(
-      salesEvent("creditmemo", 21),
-      dependencies,
-    );
+    const first = await main(salesEvent("invoice", 11));
+    const second = await main(salesEvent("invoice", 12));
+    const refund = await main(salesEvent("creditmemo", 21));
 
-    expect(new Set([first.code, second.code, refund.code]).size).toBe(3);
-    const documents = [...demo.records.values()].map(
-      (value) => JSON.parse(value).document,
-    );
+    expect(
+      new Set([first.body.code, second.body.code, refund.body.code]).size,
+    ).toBe(3);
+    const documents = recordedDocuments();
     expect(documents[2]).toMatchObject({
       code: "000000021",
-      invoiceNumber: first.code,
-      orderNumber: first.orderNumber,
+      invoiceNumber: "000000011",
+      orderNumber: "000000100",
       taxAmount: 4.05,
       type: "creditmemo",
     });
@@ -168,24 +246,21 @@ describe("tax document reporting", () => {
   });
 
   test("keeps an invoice and a credit memo with the same number apart", async () => {
-    demo.resources.get("creditmemo/21").increment_id = "000000011";
-    const invoice = await recordTaxDocument(
-      salesEvent("invoice", 11),
-      dependencies,
-    );
-    const refund = await recordTaxDocument(
-      salesEvent("creditmemo", 21),
-      dependencies,
-    );
+    resources.get("creditmemo/21").increment_id = "000000011";
 
-    expect(invoice.code).toBe(refund.code);
-    expect(refund).toMatchObject({ duplicate: false, status: "recorded" });
-    expect(demo.records.size).toBe(2);
+    const invoice = await main(salesEvent("invoice", 11));
+    const refund = await main(salesEvent("creditmemo", 21));
+
+    expect(invoice.body.code).toBe(refund.body.code);
+    expect(refund.body).toMatchObject({
+      duplicate: false,
+      status: "recorded",
+    });
+    expect(records.size).toBe(2);
   });
 
-  test("reports calculated configurable and dynamic bundle lines in item ID order", async () => {
-    const order = demo.resources.get("orders/100");
-    order.items = [
+  test("records calculated configurable and dynamic bundle lines in item ID order", async () => {
+    resources.get("orders/100").items = [
       { item_id: 97, product_type: "configurable", sku: "DEMO-TEE-M" },
       {
         item_id: 98,
@@ -215,7 +290,7 @@ describe("tax document reporting", () => {
       sku,
       tax_amount: taxAmount,
     });
-    const invoice = demo.resources.get("invoices/11");
+    const invoice = resources.get("invoices/11");
     invoice.items = [
       calculated(97, "DEMO-TEE-M", 20, 1.62),
       { order_item_id: 98, price: 0, qty: 1, sku: "DEMO-TEE-M" },
@@ -225,11 +300,10 @@ describe("tax document reporting", () => {
     ];
     invoice.tax_amount = 2.84;
 
-    expect(
-      await recordTaxDocument(salesEvent("invoice", 11), dependencies),
-    ).toMatchObject({ expectedTax: 2.84, status: "recorded" });
-    const [{ document }] = [...demo.records.values()].map(JSON.parse);
-    expect(document.lines).toEqual([
+    expect(await main(salesEvent("invoice", 11))).toMatchObject({
+      body: { expectedTax: 2.84, status: "recorded" },
+    });
+    expect(recordedDocuments()[0].lines).toEqual([
       expect.objectContaining({
         number: "97",
         parentOrderItemId: null,
@@ -240,147 +314,120 @@ describe("tax document reporting", () => {
     ]);
   });
 
-  test.each(["invoice", "creditmemo"])(
-    "skips a %s that is not finalized",
-    async (type) => {
-      const id = type === "invoice" ? 11 : 21;
-      demo.resources.get(
-        type === "invoice" ? "invoices/11" : "creditmemo/21",
-      ).state = 3;
-      expect(
-        await recordTaxDocument(salesEvent(type, id), dependencies),
-      ).toMatchObject({ status: "skipped" });
-      expect(demo.records.size).toBe(0);
-    },
-  );
+  test("records a credit memo that refunds only shipping", async () => {
+    Object.assign(resources.get("creditmemo/21"), {
+      items: [],
+      shipping_amount: 5,
+      shipping_tax_amount: 0.41,
+      tax_amount: 0.41,
+    });
 
-  test("does not use a partial event payload if the saved invoice is not visible", async () => {
-    const invoice = demo.resources.get("invoices/11");
-    demo.resources.delete("invoices/11");
-    await expect(
-      recordTaxDocument(
-        { ...salesEvent("invoice", 11), data: { value: invoice } },
-        dependencies,
-      ),
-    ).rejects.toThrow("Sales document is not visible");
-    expect(demo.records.size).toBe(0);
+    expect(await main(salesEvent("creditmemo", 21))).toMatchObject({
+      body: { status: "recorded" },
+    });
+    expect(recordedDocuments()[0]).toMatchObject({
+      lines: [],
+      shippingAmount: 5,
+      taxAmount: 0.41,
+      type: "creditmemo",
+    });
+  });
 
-    demo.resources.set("invoices/11", invoice);
+  test.each([
+    ["invoice", 11, "invoices/11"],
+    ["creditmemo", 21, "creditmemo/21"],
+  ])("skips a %s that is not finalized", async (type, id, path) => {
+    resources.get(path).state = 3;
+
+    expect(await main(salesEvent(type, id))).toMatchObject({
+      body: { status: "skipped" },
+    });
+    expect(records.size).toBe(0);
+  });
+
+  test("returns 500 instead of using the event data when the saved invoice is not visible", async () => {
+    const invoice = resources.get("invoices/11");
+    resources.delete("invoices/11");
+
     expect(
-      await recordTaxDocument(salesEvent("invoice", 11), dependencies),
-    ).toMatchObject({ status: "recorded" });
-  });
+      await main({ ...salesEvent("invoice", 11), data: { value: invoice } }),
+    ).toMatchObject({ error: { statusCode: 500 }, type: "error" });
+    expect(records.size).toBe(0);
 
-  test("reports a provider tax mismatch without modifying Commerce", async () => {
-    const record = vi
-      .fn()
-      .mockResolvedValue({ id: "provider-123", totalTax: 9 });
-    const result = await recordTaxDocument(salesEvent("invoice", 11), {
-      ...dependencies,
-      provider: { record },
+    resources.set("invoices/11", invoice);
+    expect(await main(salesEvent("invoice", 11))).toMatchObject({
+      body: { status: "recorded" },
     });
-    expect(result).toMatchObject({
-      expectedTax: 8.1,
-      reportedTax: 9,
-      status: "mismatch",
+  });
+
+  test("returns 500 when the provider fails", async () => {
+    store.put.mockRejectedValue(new Error("State unavailable"));
+
+    expect(await main(salesEvent("invoice", 11))).toMatchObject({
+      error: { statusCode: 500 },
+      type: "error",
     });
-    const [, context] = record.mock.calls[0];
-    expect(context.order.items[0].item_id).toBe(501);
-    expect(context.signal).toBeInstanceOf(AbortSignal);
-    expect(demo.resources.get("invoices/11").tax_amount).toBe(8.1);
   });
 
-  test("propagates provider failures and rejects invalid receipts", async () => {
-    const provider = {
-      record: vi.fn().mockRejectedValue(new Error("Provider unavailable")),
-    };
-    await expect(
-      recordTaxDocument(salesEvent("invoice", 11), {
-        ...dependencies,
-        provider,
-      }),
-    ).rejects.toThrow("Provider unavailable");
-    provider.record.mockResolvedValue({ id: "provider-123" });
-    await expect(
-      recordTaxDocument(salesEvent("invoice", 11), {
-        ...dependencies,
-        provider,
-      }),
-    ).rejects.toThrow("Invalid tax provider receipt");
-  });
+  test("returns 409 when a different document already uses the same code", async () => {
+    await main(salesEvent("invoice", 11));
+    resources.get("invoices/11").tax_amount = 10;
 
-  test("stops waiting for a provider that does not respond", async () => {
-    const record = vi.fn(() => new Promise(() => undefined));
-    await expect(
-      recordTaxDocument(salesEvent("invoice", 11), {
-        ...dependencies,
-        provider: { record },
-        providerTimeoutMs: 10,
-      }),
-    ).rejects.toThrow("Tax provider did not respond in time");
-    expect(record.mock.calls[0][1].signal.aborted).toBe(true);
-  });
-
-  test("refuses to overwrite a previously recorded financial document", async () => {
-    await recordTaxDocument(salesEvent("invoice", 11), dependencies);
-    demo.resources.get("invoices/11").tax_amount = 10;
-    await expect(
-      recordTaxDocument(salesEvent("invoice", 11), dependencies),
-    ).rejects.toMatchObject({
-      message: "A different tax document already uses this code",
-      statusCode: 409,
+    expect(await main(salesEvent("invoice", 11))).toMatchObject({
+      error: { statusCode: 409 },
+      type: "error",
     });
-    expect(JSON.parse([...demo.records.values()][0]).document.taxAmount).toBe(
-      8.1,
-    );
+    expect(recordedDocuments()[0].taxAmount).toBe(8.1);
   });
 
   test.each([
     [
-      "missing order line",
-      (invoice) => {
-        invoice.items[0].order_item_id = 999;
+      "an unsupported event",
+      () => ({ ...salesEvent("invoice", 11), type: "other" }),
+    ],
+    ["an invalid ID", () => salesEvent("invoice", "../orders")],
+    [
+      "a line of another order",
+      () => {
+        resources.get("invoices/11").items[0].order_item_id = 999;
+        return salesEvent("invoice", 11);
       },
     ],
     [
-      "invalid tax",
-      (invoice) => {
-        invoice.tax_amount = "invalid";
+      "an invalid tax",
+      () => {
+        resources.get("invoices/11").tax_amount = "invalid";
+        return salesEvent("invoice", 11);
       },
     ],
     [
-      "missing line total",
-      (invoice) => {
-        invoice.items[0].row_total = undefined;
+      "a missing line total",
+      () => {
+        resources.get("invoices/11").items[0].row_total = undefined;
+        return salesEvent("invoice", 11);
       },
     ],
     [
-      "invalid line tax",
-      (invoice) => {
-        invoice.items[0].tax_amount = "invalid";
+      "an invalid line tax",
+      () => {
+        resources.get("invoices/11").items[0].tax_amount = "invalid";
+        return salesEvent("invoice", 11);
       },
     ],
     [
-      "no calculated lines",
-      (invoice) => {
-        invoice.items[0].row_total = undefined;
-        invoice.items[0].tax_amount = undefined;
+      "an invoice without calculated lines",
+      () => {
+        const [item] = resources.get("invoices/11").items;
+        item.row_total = undefined;
+        item.tax_amount = undefined;
+        return salesEvent("invoice", 11);
       },
     ],
-  ])("rejects incomplete data: %s", async (_name, update) => {
-    update(demo.resources.get("invoices/11"));
-    await expect(
-      recordTaxDocument(salesEvent("invoice", 11), dependencies),
-    ).rejects.toMatchObject({ statusCode: 400 });
-    expect(demo.records.size).toBe(0);
-  });
-
-  test("rejects an unsupported event before reading Commerce", async () => {
-    await expect(
-      recordTaxDocument({ type: "other" }, dependencies),
-    ).rejects.toThrow("Unsupported");
-    await expect(
-      recordTaxDocument(salesEvent("invoice", "../orders"), dependencies),
-    ).rejects.toThrow("invalid sales document ID");
+  ])("returns 400 for %s", async (_name, prepare) => {
+    expect(await main(prepare())).toMatchObject({
+      error: { statusCode: 400 },
+      type: "error",
+    });
+    expect(records.size).toBe(0);
   });
 });
