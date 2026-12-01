@@ -1,0 +1,30 @@
+{
+  "name": "@adobe/commerce-checkout-custom-fees",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Out-of-process custom fee webhook action for the Adobe Commerce checkout starter kit (cart totals collector custom fees).",
+  "type": "module",
+  "imports": {
+    "#app.commerce.config": "./src/commerce-extensibility-1/.generated/app.commerce.config.js"
+  },
+  "scripts": {
+    "code:check": "npx biome check .",
+    "code:fix": "npx biome check --write .",
+    "postinstall": "npx aio-commerce-lib-app hooks postinstall",
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@adobe/aio-commerce-lib-app": "^2.0.0",
+    "@adobe/aio-commerce-sdk": "^2.0.0",
+    "@adobe/aio-lib-telemetry": "^1.2.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.4",
+    "@vitest/coverage-v8": "^5.0.0",
+    "ultracite": "^8.0.0",
+    "vitest": "^5.0.0"
+  },
+  "engines": {
+    "node": "^24.0.0"
+  }
+}

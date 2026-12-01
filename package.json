@@ -11,6 +11,9 @@
     "test": "vitest run --coverage"
   },
   "lint-staged": {
+    "apps/custom-fees/**": [
+      "npm --prefix apps/custom-fees run code:fix"
+    ],
     "apps/payment-method/**": [
       "npm --prefix apps/payment-method run code:fix"
     ],

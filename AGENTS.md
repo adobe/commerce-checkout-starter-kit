@@ -10,15 +10,15 @@ See `README.md` for the per-app business context and links to the official docs.
 
 ## Repo structure
 
-Five independent npm projects live in this repo, each with its own `package.json` and
-`package-lock.json`: the root project, and each of the 4 apps under `apps/*`.
+Six independent npm projects live in this repo, each with its own `package.json` and
+`package-lock.json`: the root project, and each of the 5 apps under `apps/*`.
 
 - **Root** — the repo's own tooling project. Its dependencies and its `test`/`code:check`/
   `code:fix` scripts (config in `biome.jsonc`/`vitest.config.js`, scoped away from `apps/**`)
   build and test the repo-tooling source that lives in `scripts/`.
 - `apps/*` — one standalone app per checkout domain (`shipping-method`, `payment-method`,
-  `tax-integration`, `totals-collector`). Each has its own `package.json`, `app.config.yaml`,
-  `install.yaml`, `app.commerce.config.ts`, `src/`, and `test/`.
+  `tax-integration`, `totals-collector`, `custom-fees`). Each has its own `package.json`,
+  `app.config.yaml`, `install.yaml`, `app.commerce.config.ts`, `src/`, and `test/`.
 - `.github/workflows/` — CI. `ci.yml` lints+tests root and every app independently, then
   builds/deploys only the apps that changed via `apps-pipeline.yml`. See `.github/MAINTAINERS.md`
   for how the pipeline works and how to onboard a new app.
@@ -64,7 +64,7 @@ README/app READMEs into a parallel copy of those docs; link out instead.
 
 ## Commands
 
-Each of the 5 projects (root, `apps/payment-method`, `apps/shipping-method`,
+Each of the 6 projects (root, `apps/custom-fees`, `apps/payment-method`, `apps/shipping-method`,
 `apps/tax-integration`, `apps/totals-collector`) is installed and run independently — `cd` into
 the target directory (or use `npm --prefix <dir> run <script>` from elsewhere) before running:
 
