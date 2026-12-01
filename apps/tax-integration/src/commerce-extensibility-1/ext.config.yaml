@@ -67,6 +67,24 @@ runtimeManifest:
     tax-integration:
       license: Apache-2.0
       actions:
+        record-tax-document:
+          function: actions/record-tax-document/index.js
+          web: "no"
+          runtime: nodejs:24
+          inputs:
+            ENABLE_TAX_REPORTING_DEMO: $ENABLE_TAX_REPORTING_DEMO
+            LOG_LEVEL: $LOG_LEVEL
+            ENABLE_TELEMETRY: true
+            AIO_COMMERCE_AUTH_IMS_CLIENT_ID: $AIO_COMMERCE_AUTH_IMS_CLIENT_ID
+            AIO_COMMERCE_AUTH_IMS_CLIENT_SECRETS: $AIO_COMMERCE_AUTH_IMS_CLIENT_SECRETS
+            AIO_COMMERCE_AUTH_IMS_TECHNICAL_ACCOUNT_ID: $AIO_COMMERCE_AUTH_IMS_TECHNICAL_ACCOUNT_ID
+            AIO_COMMERCE_AUTH_IMS_TECHNICAL_ACCOUNT_EMAIL: $AIO_COMMERCE_AUTH_IMS_TECHNICAL_ACCOUNT_EMAIL
+            AIO_COMMERCE_AUTH_IMS_ORG_ID: $AIO_COMMERCE_AUTH_IMS_ORG_ID
+            AIO_COMMERCE_AUTH_IMS_SCOPES: $AIO_COMMERCE_AUTH_IMS_SCOPES
+          annotations:
+            final: true
+          limits:
+            timeout: 60000
         collect-taxes:
           function: actions/collect-taxes/index.js
           web: "yes"

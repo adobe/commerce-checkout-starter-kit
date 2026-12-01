@@ -11,6 +11,7 @@
   "scripts": {
     "code:check": "npx biome check .",
     "code:fix": "npx biome check --write .",
+    "demo:tax-reporting": "node scripts/demo-tax-reporting.js",
     "postinstall": "npx aio-commerce-lib-app hooks postinstall",
     "test": "vitest run --coverage",
     "types": "tsc --noEmit -p src/commerce-backend-ui-2/web-src/tsconfig.json"
@@ -19,6 +20,7 @@
     "@adobe/aio-commerce-lib-admin-ui": "^1.0.0",
     "@adobe/aio-commerce-lib-app": "^2.0.0",
     "@adobe/aio-commerce-sdk": "^2.0.0",
+    "@adobe/aio-lib-state": "^5.4.0",
     "@adobe/aio-lib-telemetry": "^1.2.0",
     "@react-spectrum/s2": "^1.5.1",
     "react": "^19.2.7",
