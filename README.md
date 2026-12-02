@@ -20,6 +20,7 @@ for install, build/deploy, and association details common to all of them.
 | [`apps/payment-method`](apps/payment-method)     | Out-of-process payment method scaffolding.   | [Payment in Checkout Starter Kit](https://developer.adobe.com/commerce/extensibility/starter-kit/checkout/payment-install)                   |
 | [`apps/tax-integration`](apps/tax-integration)   | Out-of-process tax integration scaffolding.  | [Tax in Checkout Starter Kit](https://developer.adobe.com/commerce/extensibility/starter-kit/checkout/tax-install)                           |
 | [`apps/totals-collector`](apps/totals-collector) | Out-of-process totals collector scaffolding. | [Totals Collector in Checkout Starter Kit](https://developer.adobe.com/commerce/extensibility/starter-kit/checkout/totals-collector-install) |
+| [`apps/custom-fees`](apps/custom-fees)           | Out-of-process custom fees scaffolding.      | [Custom fees use cases](https://developer.adobe.com/commerce/extensibility/starter-kit/checkout/totals-collector-fees)                       |
 
 ## Quick setup
 
@@ -30,6 +31,7 @@ aio app init my-shipping-method --repo adobe/commerce-checkout-starter-kit/apps/
 aio app init my-payment-method --repo adobe/commerce-checkout-starter-kit/apps/payment-method
 aio app init my-tax-integration --repo adobe/commerce-checkout-starter-kit/apps/tax-integration
 aio app init my-totals-collector --repo adobe/commerce-checkout-starter-kit/apps/totals-collector
+aio app init my-custom-fees --repo adobe/commerce-checkout-starter-kit/apps/custom-fees
 ```
 
 ## App submission guidelines

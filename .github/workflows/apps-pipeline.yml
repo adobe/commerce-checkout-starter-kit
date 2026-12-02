@@ -62,6 +62,8 @@ jobs:
           TAX_INTEGRATION_PR: ${{ secrets.AIO_TAX_INTEGRATION_PR_WORKSPACE_CONFIG }}
           TOTALS_COLLECTOR_MAIN: ${{ secrets.AIO_TOTALS_COLLECTOR_MAIN_WORKSPACE_CONFIG }}
           TOTALS_COLLECTOR_PR: ${{ secrets.AIO_TOTALS_COLLECTOR_PR_WORKSPACE_CONFIG }}
+          CUSTOM_FEES_MAIN: ${{ secrets.AIO_CUSTOM_FEES_MAIN_WORKSPACE_CONFIG }}
+          CUSTOM_FEES_PR: ${{ secrets.AIO_CUSTOM_FEES_PR_WORKSPACE_CONFIG }}
         working-directory: .
         run: node scripts/src/prepare-workspace-config.js
 

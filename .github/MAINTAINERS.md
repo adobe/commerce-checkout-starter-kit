@@ -21,7 +21,7 @@ Every pull request and push to `main` first lints and tests root and every app i
 (`apps/<name>/`) are automatically built and deployed. Apps that weren't touched are left alone
 entirely.
 
-1. The `test` job runs as a 5-leg matrix (root + one leg per app), each installing from its own
+1. The `test` job runs as a 6-leg matrix (root + one leg per app), each installing from its own
    `package-lock.json` and running its own `code:check`/`test`.
 2. If that passes, each changed app is built and deployed to its workspace for this run — the
    `main` workspace for a push to `main`, or the `pr` workspace for a pull request.
