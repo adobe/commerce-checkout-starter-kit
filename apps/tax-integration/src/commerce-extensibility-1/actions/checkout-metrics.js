@@ -25,4 +25,11 @@ export const checkoutMetrics = defineMetrics((meter) => ({
       valueType: ValueType.INT,
     },
   ),
+  recordTaxDocumentCounter: meter.createCounter(
+    "checkout.record_tax_document.events_total",
+    {
+      description: "Total number of tax reporting events by outcome.",
+      valueType: ValueType.INT,
+    },
+  ),
 }));

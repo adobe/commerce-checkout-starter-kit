@@ -8,6 +8,47 @@
       "parentMenu": "stores"
     }
   },
+  "eventing": {
+    "commerce": [
+      {
+        "events": [
+          {
+            "description": "Records paid invoices in the tax reporting demo.",
+            "fields": [
+              {
+                "name": "entity_id"
+              }
+            ],
+            "label": "Tax Reporting Invoice",
+            "name": "observer.sales_order_invoice_save_after",
+            "priority": false,
+            "runtimeActions": [
+              "tax-integration/record-tax-document"
+            ]
+          },
+          {
+            "description": "Records refunded credit memos in the tax reporting demo.",
+            "fields": [
+              {
+                "name": "entity_id"
+              }
+            ],
+            "label": "Tax Reporting Credit Memo",
+            "name": "observer.sales_order_creditmemo_save_after",
+            "priority": false,
+            "runtimeActions": [
+              "tax-integration/record-tax-document"
+            ]
+          }
+        ],
+        "provider": {
+          "description": "Invoice and credit memo notifications for tax reporting.",
+          "key": "tax-reporting",
+          "label": "Checkout Tax Reporting"
+        }
+      }
+    ]
+  },
   "installation": {
     "customInstallationSteps": [
       {
