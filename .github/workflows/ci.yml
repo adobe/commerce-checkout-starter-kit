@@ -41,7 +41,11 @@ jobs:
           else
             range="${{ github.event.before }}..${{ github.sha }}"
           fi
-          apps=$(git diff --name-only "$range" -- apps | cut -d/ -f2 | sort -u)
+          if git diff --quiet "$range" -- .github/workflows/ci.yml .github/workflows/apps-pipeline.yml; then
+            apps=$(git diff --name-only "$range" -- apps | cut -d/ -f2 | sort -u)
+          else
+            apps=$(git ls-tree -d --name-only HEAD:apps)
+          fi
           json=$(printf '%s\n' "$apps" | jq -R -s -c 'split("\n") | map(select(length > 0))')
           echo "apps=$json" >> "$GITHUB_OUTPUT"
           echo "Changed apps: $json"

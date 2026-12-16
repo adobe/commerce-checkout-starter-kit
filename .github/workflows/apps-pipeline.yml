@@ -73,13 +73,6 @@ jobs:
           os: ubuntu-latest
           version: 12.0.0
 
-      # Lezer 1.4.14 rejects the JSON dialect used by Parcel's source-map parser.
-      - name: Pin Parcel JSON parser
-        if: inputs.app == 'tax-integration'
-        run: |
-          cli_root="$(dirname "$(dirname "$(readlink -f "$(command -v aio)")")")"
-          sudo npm install --prefix "$cli_root" --no-save --ignore-scripts --no-audit --no-fund @lezer/lr@1.4.13
-
       - name: Authenticate with OAuth Server-to-Server
         uses: adobe/aio-apps-action@6d7fdea67de9ef5ee3bf4c730aeaa5eaa7e2c533 # 4.1.0
         with:
