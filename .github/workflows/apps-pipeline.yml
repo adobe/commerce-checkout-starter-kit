@@ -73,10 +73,6 @@ jobs:
           os: ubuntu-latest
           version: 12.0.0
 
-      - name: Install AIO app plugin with Parcel fix
-        if: inputs.app == 'tax-integration'
-        run: aio plugins:install @adobe/aio-cli-plugin-app@15.0.1
-
       - name: Authenticate with OAuth Server-to-Server
         uses: adobe/aio-apps-action@6d7fdea67de9ef5ee3bf4c730aeaa5eaa7e2c533 # 4.1.0
         with:
